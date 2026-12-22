@@ -7,14 +7,27 @@ import { NotificationEntity } from '../entities/notification.entity';
 import { OrganizationEntity } from '../entities/organization.entity';
 import { UserEntity } from '../entities/users.entity';
 
-export const createDatabaseConfig = (configService: ConfigService) =>
-  defineConfig({
+export const createDatabaseConfig = (configService: ConfigService) => {
+  const isSslEnabled = configService.get<string>('DB_SSL') === 'true';
+
+  return defineConfig({
     driver: PostgreSqlDriver,
     dbName: configService.get<string>('DB_NAME', 'postgres'),
     host: configService.get<string>('DB_HOST', 'localhost'),
     port: Number(configService.get<string | number>('DB_PORT', 5432)),
     user: configService.get<string>('DB_USER', 'postgres'),
     password: configService.get<string>('DB_PASSWORD', ''),
+    ...(isSslEnabled
+      ? {
+          driverOptions: {
+            ssl: {
+              rejectUnauthorized:
+                configService.get<string>('DB_SSL_REJECT_UNAUTHORIZED') ===
+                'true',
+            },
+          },
+        }
+      : {}),
 
     entities: [
       ConnectedAccountEntity,
@@ -45,6 +58,7 @@ export const createDatabaseConfig = (configService: ConfigService) =>
       fileName: (className) => className,
     },
   });
+};
 
 const databaseConfig = createDatabaseConfig(new ConfigService());
 

@@ -81,6 +81,7 @@
   },
   "mikro-orm": {
     "configPaths": [
+      "./src/infrastructure/database/config/mikro-orm.config.ts",
       "./dist/infrastructure/database/config/mikro-orm.config.js"
     ]
   }
