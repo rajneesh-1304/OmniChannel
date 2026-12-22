@@ -1,0 +1,104 @@
+services:
+  # Postgres DB service
+  database:
+    image: postgres:16.1-alpine3.18
+    container_name: omnichannel-notification-db
+    restart: always
+    ports:
+      - '${DB_FORWARD_PORT:-5432}:5432'
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-zenmonk}
+      POSTGRES_DB: ${DB_NAME:-${DB_DATABASE:-omnichannel_notification_db}}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-${DB_DATABASE:-omnichannel_notification_db}}',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - omnichannel_notification_network
+
+  # pgAdmin service
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: omnichannel-notification-pgadmin
+    restart: always
+    ports:
+      - '${PGADMIN_FORWARD_PORT:-8888}:80'
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@zenmonk.tech}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-zenmonk}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - omnichannel_notification_network
+
+  # Backend service
+  backend:
+    container_name: omnichannel-notification-backend
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - '${APP_FORWARD_PORT:-8080}:${APP_PORT:-8080}'
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: ${APP_PORT:-8080}
+      DB_HOST: database
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-zenmonk}
+      DB_NAME: ${DB_NAME:-${DB_DATABASE:-omnichannel_notification_db}}
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - omnichannel_notification_network
+    restart: on-failure
+    tty: true
+    stdin_open: true
+
+  # RabbitMQ service
+  rabbitmq:
+    container_name: omnichannel-notification-rabbitmq
+    image: rabbitmq:4.1-management-alpine
+    restart: always
+    ports:
+      - '${RABBITMQ_FORWARD_PORT:-5672}:5672'
+      - '${RABBITMQ_MANAGEMENT_FORWARD_PORT:-15672}:15672'
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+      - rabbitmq_logs:/var/log/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - omnichannel_notification_network
+
+networks:
+  omnichannel_notification_network:
+    driver: bridge
+
+volumes:
+  pg_data: {}
+  pgadmin_data: {}
+  rabbitmq: {}
+  rabbitmq_logs: {}
