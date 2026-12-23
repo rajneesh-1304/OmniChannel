@@ -10,7 +10,9 @@ import { UserEntity } from '../entities/users.entity';
 export const createDatabaseConfig = (configService: ConfigService) => {
   const isSslEnabled = configService.get<string>('DB_SSL') === 'true';
   const poolMin = Number(configService.get<string | number>('DB_POOL_MIN', 2));
-  const poolMax = Number(configService.get<string | number>('DB_POOL_MAX', 10));
+  const poolMax = Number(
+    configService.get<string | number>('DB_POOL_MAX', 10),
+  );
 
   return defineConfig({
     driver: PostgreSqlDriver,
