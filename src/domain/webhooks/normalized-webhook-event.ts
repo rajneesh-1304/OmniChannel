@@ -1,7 +1,13 @@
 export type WebhookPlatform =
-  'facebook' | 'instagram' | 'whatsapp' | 'telegram';
+  | 'facebook'
+  | 'instagram'
+  | 'whatsapp'
+  | 'telegram'
+  | 'gmail'
+  | 'linkedin'
+  | 'twitter';
 
-export type WebhookEventType = 'message' | 'comment';
+export type WebhookEventType = 'message' | 'comment' | 'email' | 'mention';
 
 export interface WebhookSender {
   id: string;

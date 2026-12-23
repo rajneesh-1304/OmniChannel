@@ -9,6 +9,8 @@ import { UserEntity } from '../entities/users.entity';
 
 export const createDatabaseConfig = (configService: ConfigService) => {
   const isSslEnabled = configService.get<string>('DB_SSL') === 'true';
+  const poolMin = Number(configService.get<string | number>('DB_POOL_MIN', 2));
+  const poolMax = Number(configService.get<string | number>('DB_POOL_MAX', 10));
 
   return defineConfig({
     driver: PostgreSqlDriver,
@@ -17,6 +19,10 @@ export const createDatabaseConfig = (configService: ConfigService) => {
     port: Number(configService.get<string | number>('DB_PORT', 5432)),
     user: configService.get<string>('DB_USER', 'postgres'),
     password: configService.get<string>('DB_PASSWORD', ''),
+    pool: {
+      min: Number.isFinite(poolMin) && poolMin >= 0 ? poolMin : 2,
+      max: Number.isFinite(poolMax) && poolMax >= 1 ? poolMax : 10,
+    },
     ...(isSslEnabled
       ? {
           driverOptions: {
@@ -36,7 +42,7 @@ export const createDatabaseConfig = (configService: ConfigService) => {
       NotificationEntity,
     ],
 
-    debug: configService.get<string>('NODE_ENV') !== 'production',
+    debug: configService.get<string>('NODE_ENV') === 'development',
     preferTs: false,
     extensions: [Migrator],
 

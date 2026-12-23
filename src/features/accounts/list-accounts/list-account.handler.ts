@@ -3,23 +3,24 @@ import { EntityManager, FilterQuery } from '@mikro-orm/core';
 import { ConnectedAccount } from '../../../domain/connected-accounts/connected-accounts';
 import { AccountStatus } from '../../../domain/connected-accounts/enum/account-status';
 import { Provider } from '../../../domain/connected-accounts/enum/provider';
+import {
+  ConnectedAccountItem,
+  toConnectedAccountItem,
+} from '../connected-account.mapper';
 import { ListAccountQuery } from './list-account.query';
+
+export type { ConnectedAccountItem };
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
+const MAX_SEARCH_LENGTH = 100;
 
-export interface ConnectedAccountItem {
-  uuid: string;
-  userId: number;
-  provider: Provider;
-  providerAccountId: string;
-  accountName: string;
-  accountEmail: string;
-  status: string;
-  lastSyncedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date | null;
+function escapeIlikePattern(value: string): string {
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll('%', '\\%')
+    .replaceAll('_', '\\_');
 }
 
 export interface ListAccountsResult {
@@ -53,7 +54,7 @@ export class ListAccountHandler {
     );
 
     return {
-      data: accounts.map((account) => this.toItem(account)),
+      data: accounts.map((account) => toConnectedAccountItem(account)),
       meta: {
         total,
         page,
@@ -96,7 +97,12 @@ export class ListAccountHandler {
     }
 
     if (query.search) {
-      const pattern = `%${query.search}%`;
+      if (query.search.length > MAX_SEARCH_LENGTH) {
+        throw new BadRequestException(
+          `search must be at most ${MAX_SEARCH_LENGTH} characters`,
+        );
+      }
+      const pattern = `%${escapeIlikePattern(query.search)}%`;
       where.$or = [
         { accountName: { $ilike: pattern } },
         { accountEmail: { $ilike: pattern } },
@@ -116,20 +122,5 @@ export class ListAccountHandler {
     }
 
     return { where, page, limit };
-  }
-
-  private toItem(account: ConnectedAccount): ConnectedAccountItem {
-    return {
-      uuid: account.uuid,
-      userId: account.userId,
-      provider: account.provider,
-      providerAccountId: account.providerAccountId,
-      accountName: account.accountName,
-      accountEmail: account.accountEmail,
-      status: account.status,
-      lastSyncedAt: account.lastSyncedAt ?? null,
-      createdAt: account.createdAt,
-      updatedAt: account.updatedAt ?? null,
-    };
   }
 }

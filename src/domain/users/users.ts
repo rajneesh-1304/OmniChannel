@@ -1,5 +1,5 @@
-import { STATUS } from "./enum/status";
-import { v4 as generateUuid } from "uuid"
+import { STATUS } from './enum/status';
+import { v4 as generateUuid } from 'uuid';
 
 export class Users {
   id: number;
@@ -7,12 +7,13 @@ export class Users {
   email: string;
   firstName: string;
   lastName: string;
+  passwordHash?: string | null;
   status: STATUS;
   bio: string;
   createdAt: Date;
   updatedAt: Date;
 
-  constructor(){
+  constructor() {
     this.uuid = generateUuid();
   }
 }

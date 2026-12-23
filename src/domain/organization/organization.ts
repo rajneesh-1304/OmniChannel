@@ -1,5 +1,5 @@
-import { STATUS } from "../users/enum/status";
-import { v4 as generateUuid } from "uuid"
+import { STATUS } from '../users/enum/status';
+import { v4 as generateUuid } from 'uuid';
 
 export class Organization {
   id: number;

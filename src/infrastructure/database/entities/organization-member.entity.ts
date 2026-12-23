@@ -25,7 +25,6 @@
 //     }
 // })
 
-
 // /connected-accounts/:provider/connection	Initiate account connection
 // GET	/connected-accounts/:provider/callback	Complete OAuth authorization
 // GET	/connected-accounts	List connected accounts

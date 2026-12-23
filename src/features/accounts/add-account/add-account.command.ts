@@ -30,7 +30,7 @@ export class AddAccountCommand {
     }
 
     if (typeof params.accountEmail === 'string') {
-      this.accountEmail = params.accountEmail.trim();
+      this.accountEmail = params.accountEmail.trim().toLowerCase();
     }
 
     if (typeof params.status === 'string') {

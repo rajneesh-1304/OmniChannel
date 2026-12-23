@@ -13,7 +13,10 @@ import { ConnectedAccount } from '../../domain/connected-accounts/connected-acco
 import { Provider } from '../../domain/connected-accounts/enum/provider';
 import { Notification } from '../../domain/notification/notification';
 import { MetaWebhookAdapter } from '../../infrastructure/webhooks/meta-webhook.adapter';
+import { GmailWebhookAdapter } from '../../infrastructure/webhooks/gmail-webhook.adapter';
+import { LinkedInWebhookAdapter } from '../../infrastructure/webhooks/linkedin-webhook.adapter';
 import { TelegramWebhookAdapter } from '../../infrastructure/webhooks/telegram-webhook.adapter';
+import { TwitterWebhookAdapter } from '../../infrastructure/webhooks/twitter-webhook.adapter';
 import { WebhookSignatureVerifier } from '../../infrastructure/webhooks/webhook-signature.verifier';
 import { IngestWebhookEventsCommand } from './ingest-webhook/ingest-webhook.command';
 import { IngestWebhookEventsHandler } from './ingest-webhook/ingest-webhook.handler';
@@ -184,6 +187,176 @@ describe('Webhooks & Ingestion', () => {
         verifier.verifyBasicAuthPassword(authHeader, 'pass:with:colons'),
       ).toBe(true);
       expect(verifier.verifyBasicAuthPassword(authHeader, 'wrong')).toBe(false);
+    });
+
+    it('verifies Gmail Pub/Sub, LinkedIn HMAC, and Twitter CRC/HMAC signatures', () => {
+      expect(verifier.verifyGmailPubSubToken('pubsub-tok', 'pubsub-tok')).toBe(
+        true,
+      );
+      expect(verifier.verifyGmailPubSubToken('bad', 'pubsub-tok')).toBe(false);
+
+      const liChallenge = verifier.computeLinkedInChallengeResponse(
+        'code123',
+        'li-secret',
+      );
+      expect(liChallenge).toBe(
+        crypto
+          .createHmac('sha256', 'li-secret')
+          .update('code123')
+          .digest('hex'),
+      );
+
+      const body = Buffer.from(JSON.stringify({ ok: true }));
+      const liSig =
+        'hmacsha256=' +
+        crypto.createHmac('sha256', 'li-secret').update(body).digest('hex');
+      expect(verifier.verifyLinkedInSignature(body, liSig, 'li-secret')).toBe(
+        true,
+      );
+      expect(verifier.verifyLinkedInSignature(body, 'bad', 'li-secret')).toBe(
+        false,
+      );
+
+      const crc = verifier.computeTwitterCrcResponse('crc_1', 'tw-secret');
+      expect(crc).toBe(
+        'sha256=' +
+          crypto
+            .createHmac('sha256', 'tw-secret')
+            .update('crc_1')
+            .digest('base64'),
+      );
+
+      const twSig =
+        'sha256=' +
+        crypto.createHmac('sha256', 'tw-secret').update(body).digest('base64');
+      expect(verifier.verifyTwitterSignature(body, twSig, 'tw-secret')).toBe(
+        true,
+      );
+      expect(verifier.verifyTwitterSignature(body, 'bad', 'tw-secret')).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('GmailWebhookAdapter', () => {
+    it('decodes Pub/Sub base64 push payloads into normalized email events', () => {
+      const adapter = new GmailWebhookAdapter();
+      const data = Buffer.from(
+        JSON.stringify({ emailAddress: 'Alice@Example.com', historyId: 98765 }),
+      ).toString('base64');
+
+      const events = adapter.fromGmail({
+        message: { data, publishTime: '2026-12-23T10:00:00.000Z' },
+      });
+
+      expect(events).toEqual([
+        {
+          id: 'gmail:alice@example.com:98765',
+          platform: 'gmail',
+          type: 'email',
+          accountId: 'alice@example.com',
+          from: { id: 'alice@example.com', name: 'Gmail' },
+          text: 'New Gmail activity (historyId: 98765)',
+          at: Date.parse('2026-12-23T10:00:00.000Z'),
+        },
+      ]);
+    });
+  });
+
+  describe('LinkedInWebhookAdapter', () => {
+    it('normalizes LinkedIn organization events and skips self-authored events', () => {
+      const adapter = new LinkedInWebhookAdapter();
+      const events = adapter.fromLinkedIn({
+        elements: [
+          {
+            eventId: 'li_1',
+            organizationId: 'org_100',
+            type: 'COMMENT',
+            from: { id: 'member_1', name: 'Sam' },
+            text: 'Great update!',
+            createdAt: 1700000020,
+          },
+          {
+            eventId: 'li_self',
+            organizationId: 'org_100',
+            from: { id: 'org_100', name: 'Org' },
+            text: 'Own reply',
+          },
+        ],
+      });
+
+      expect(events).toEqual([
+        {
+          id: 'linkedin:li_1',
+          platform: 'linkedin',
+          type: 'comment',
+          accountId: 'org_100',
+          from: { id: 'member_1', name: 'Sam' },
+          text: 'Great update!',
+          at: 1700000020000,
+        },
+      ]);
+    });
+  });
+
+  describe('TwitterWebhookAdapter', () => {
+    it('normalizes Twitter DMs and mentions while skipping echo messages', () => {
+      const adapter = new TwitterWebhookAdapter();
+      const events = adapter.fromTwitter({
+        for_user_id: 'tw_acc_1',
+        users: {
+          u_9: { id: 'u_9', name: 'Eve', screen_name: 'eve' },
+        },
+        direct_message_events: [
+          {
+            type: 'message_create',
+            id: 'dm_1',
+            created_timestamp: '1700000030000',
+            message_create: {
+              sender_id: 'u_9',
+              message_data: { text: 'DM hello' },
+            },
+          },
+          {
+            type: 'message_create',
+            id: 'dm_echo',
+            created_timestamp: '1700000031000',
+            message_create: {
+              sender_id: 'tw_acc_1',
+              message_data: { text: 'Echo' },
+            },
+          },
+        ],
+        tweet_create_events: [
+          {
+            id_str: 'tw_10',
+            text: '@brand hi!',
+            timestamp_ms: '1700000040000',
+            user: { id_str: 'u_9', name: 'Eve', screen_name: 'eve' },
+          },
+        ],
+      });
+
+      expect(events).toEqual([
+        {
+          id: 'twitter:dm:dm_1',
+          platform: 'twitter',
+          type: 'message',
+          accountId: 'tw_acc_1',
+          from: { id: 'u_9', name: 'Eve' },
+          text: 'DM hello',
+          at: 1700000030000,
+        },
+        {
+          id: 'twitter:tweet:tw_10',
+          platform: 'twitter',
+          type: 'mention',
+          accountId: 'tw_acc_1',
+          from: { id: 'u_9', name: 'Eve' },
+          text: '@brand hi!',
+          at: 1700000040000,
+        },
+      ]);
     });
   });
 

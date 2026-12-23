@@ -51,6 +51,87 @@ export class WebhookSignatureVerifier {
   }
 
   /**
+   * Verifies Google Cloud Pub/Sub push token query param or bearer/channel header against GMAIL_PUBSUB_TOKEN.
+   */
+  verifyGmailPubSubToken(
+    providedToken: string | undefined,
+    expectedToken: string | undefined,
+  ): boolean {
+    if (!expectedToken) {
+      return false;
+    }
+    return this.safeEqual(providedToken ?? '', expectedToken);
+  }
+
+  /**
+   * Computes LinkedIn's HMAC-SHA256 hex challenge response for GET validation.
+   */
+  computeLinkedInChallengeResponse(
+    challengeCode: string,
+    clientSecret: string,
+  ): string {
+    return crypto
+      .createHmac('sha256', clientSecret)
+      .update(challengeCode)
+      .digest('hex');
+  }
+
+  /**
+   * Verifies LinkedIn's X-LI-Signature header (hmacsha256=<hex>) against LINKEDIN_CLIENT_SECRET.
+   */
+  verifyLinkedInSignature(
+    rawBody: Buffer,
+    signature: string | undefined,
+    clientSecret: string | undefined,
+  ): boolean {
+    if (!signature || !clientSecret) {
+      return false;
+    }
+
+    const digestHex = crypto
+      .createHmac('sha256', clientSecret)
+      .update(rawBody)
+      .digest('hex');
+
+    return (
+      this.safeEqual(signature, `hmacsha256=${digestHex}`) ||
+      this.safeEqual(signature, digestHex)
+    );
+  }
+
+  /**
+   * Computes X/Twitter's CRC response_token (sha256=<base64>) for GET validation.
+   */
+  computeTwitterCrcResponse(crcToken: string, consumerSecret: string): string {
+    const digest = crypto
+      .createHmac('sha256', consumerSecret)
+      .update(crcToken)
+      .digest('base64');
+    return `sha256=${digest}`;
+  }
+
+  /**
+   * Verifies X/Twitter's x-twitter-webhooks-signature header (sha256=<base64>) against TWITTER_CONSUMER_SECRET.
+   */
+  verifyTwitterSignature(
+    rawBody: Buffer,
+    signature: string | undefined,
+    consumerSecret: string | undefined,
+  ): boolean {
+    if (!signature || !consumerSecret) {
+      return false;
+    }
+
+    const expected =
+      'sha256=' +
+      crypto
+        .createHmac('sha256', consumerSecret)
+        .update(rawBody)
+        .digest('base64');
+    return this.safeEqual(signature, expected);
+  }
+
+  /**
    * Verifies HTTP Basic Auth password against the configured dashboard password.
    */
   verifyBasicAuthPassword(

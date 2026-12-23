@@ -63,6 +63,7 @@ export class IngestWebhookEventsHandler {
       $or: [
         { providerAccountId: { $in: accountRefs } },
         { uuid: { $in: accountRefs } },
+        { accountEmail: { $in: accountRefs } },
       ],
     });
 
@@ -76,6 +77,12 @@ export class IngestWebhookEventsHandler {
         `${account.provider}:${account.uuid}`,
         account,
       );
+      if (account.accountEmail) {
+        accountsByProviderAndRef.set(
+          `${account.provider}:${account.accountEmail.toLowerCase()}`,
+          account,
+        );
+      }
     }
 
     const now = new Date();
